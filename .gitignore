@@ -1,0 +1,17 @@
+# Python virtual environment
+.venv/
+venv/
+
+# IDE
+.idea/
+.vs/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Local config
+config.py
+
+# Generated files
+result.txt

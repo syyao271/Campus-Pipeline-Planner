@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>燕山大学建筑识别</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    :root{
+      --bg:#0f1115; --card:rgba(255,255,255,.08); --glass:rgba(255,255,255,.22);
+      --line:rgba(255,255,255,.12); --text:#eaeef8; --muted:#aeb7cc;
+      --brand1:#6aa1ff; --brand2:#9b7bff; --brandGrad:linear-gradient(135deg,#6aa1ff,#9b7bff);
+      --danger:#ff7171; --ok:#4ad295;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:ui-sans-serif,system-ui,"Segoe UI",Arial;background:#0b0d12;color:var(--text)}
+
+    /* 顶部地图 + 底部表格面板 */
+    #map{width:100%;height:60vh;position:relative}
+    #panel{width:100%;height:40vh;border-top:1px solid var(--line);
+      backdrop-filter:saturate(140%) blur(2px);
+      background:linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,0));
+      padding:12px 14px;overflow:auto}
+    .info{position:absolute;top:12px;left:12px;background:rgba(17,20,28,.6);border:1px solid var(--line);
+      padding:6px 10px;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.25);font-size:13px;color:var(--muted)}
+
+    .toolbar{display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+    .toolbar strong{font-size:15px;letter-spacing:.2px}
+    .muted{color:var(--muted);font-size:12px}
+    .btn{padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);cursor:pointer}
+    .btn:hover{background:rgba(255,255,255,.10)}
+    .btn.primary{border-color:transparent;background:var(--brandGrad);color:#fff;box-shadow:0 10px 24px rgba(123,103,255,.25)}
+    .btn.danger{border-color:#ff7b7b33;background:rgba(255,123,123,.1);color:#ffd1d1}
+
+    .table{border:1px solid var(--line);border-radius:14px;overflow:hidden}
+    .row{display:grid;grid-template-columns:1.2fr 1fr 1fr 120px;gap:0;align-items:center}
+    .row>div{padding:10px 12px;border-bottom:1px solid var(--line)}
+    .row.header{background:rgba(255,255,255,.06);font-weight:600}
+    .row:last-child>div{border-bottom:none}
+    .row .name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .row .op{display:flex;gap:8px}
+
+    /* 覆盖层（毛玻璃） */
+    .overlay{position:fixed;inset:0;display:none;z-index:9999;
+      background:
+        radial-gradient(60vw 60vh at 20% 10%, rgba(106,161,255,.14), transparent 60%),
+        radial-gradient(60vw 60vh at 80% 90%, rgba(155,123,255,.16), transparent 60%),
+        rgba(6,8,12,.72);
+      backdrop-filter:blur(8px) saturate(130%);animation:fadeIn .15s ease-out}
+    .overlay.show{display:block}
+    @keyframes fadeIn{from{opacity:.0}to{opacity:1}}
+
+    .sheet{position:absolute;inset:0;display:flex;flex-direction:column}
+    .sheet-head{background:var(--brandGrad);color:#fff;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 14px 30px rgba(0,0,0,.25)}
+    .sheet-title{font-size:18px;font-weight:800;letter-spacing:.3px}
+    .sheet-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+    .chip{display:inline-flex;align-items:center;gap:8px;padding:6px 10px;border-radius:999px;background:rgba(255,255,255,.18);font-size:12px}
+    .chip .dot{width:8px;height:8px;border-radius:50%;background:#8bffbd;box-shadow:0 0 0 3px rgba(139,255,189,.18)}
+
+    .sheet-body{flex:1;display:grid;grid-template-columns:1.15fr 1fr;gap:14px;padding:16px}
+    .card{border:1px solid var(--line);background:rgba(255,255,255,.06);border-radius:16px;overflow:hidden;box-shadow:0 12px 28px rgba(0,0,0,.25)}
+    .card-head{padding:12px 14px;border-bottom:1px solid var(--line);font-weight:700;letter-spacing:.3px}
+
+    /* ▶ 竖向布局，footer 贴底 */
+    .card-body{display:flex;flex-direction:column;gap:10px;padding:12px 14px}
+    #mstTotal{font-size:18px;font-weight:800;letter-spacing:.2px;color:#EAF4FF}
+    #mstList{overflow:auto;max-height:420px}
+    .card-footer{
+      display:flex;justify-content:flex-end;gap:10px;border-top:1px solid var(--line);
+      padding-top:12px;padding-bottom:16px;margin-top:auto;
+    }
+    .btn.small{padding:6px 10px;border-radius:8px;font-size:12px}
+    .btn.small#downloadBtn{padding:10px 16px;font-size:14px;border-radius:10px}
+
+    /* 左侧缩略图 + 图例 */
+    .mini-wrap.big{
+      margin-top:12px;border:1px dashed rgba(255,255,255,.18);
+      background:radial-gradient(1200px 500px at 20% 10%, rgba(255,255,255,.06), transparent 60%), rgba(2,6,14,.30);
+      border-radius:14px;height:520px;position:relative;overflow:hidden}
+    #ovMini{position:absolute;inset:0;width:100%;height:100%}
+    .mini-legend{margin-top:10px;background:rgba(2,6,14,.35);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:10px 12px;max-height:160px;overflow:auto;font-size:13px;color:#E7ECF6}
+    .mini-legend .item{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px dashed rgba(255,255,255,.09)}
+    .mini-legend .item:last-child{border-bottom:none}
+    .badge{width:22px;height:22px;border-radius:50%;background:#ff5560;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px rgba(255,85,96,.22)}
+  </style>
+
+  <script src="https://api.map.baidu.com/api?v=3.0&ak=YOUR_BAIDU_SERVER_AK"></script>
+</head>
+<body>
+  <!-- 地图 -->
+  <div id="map"></div>
+  <div class="info">蓝点=master；点击→最近点识别→吸附并写入（刷新清空当次记录）</div>
+
+  <!-- 下方面板 -->
+  <div id="panel">
+    <div class="toolbar">
+      <strong>已选节点</strong>
+      <span id="count" class="muted">(0)</span>
+      <button id="reloadBtn" class="btn">刷新 master</button>
+      <button id="resetBtn"  class="btn danger">清空本次已选</button>
+      <button id="confirmBtn" class="btn primary" style="margin-left:auto;">确定</button>
+      <span class="muted">列：名称 / 纬度(lat) / 经度 (lng)</span>
+    </div>
+    <div class="table" id="table">
+      <div class="row header">
+        <div>名称</div><div>纬度 (lat)</div><div>经度 (lng)</div><div>操作</div>
+      </div>
+      <div id="list"></div>
+    </div>
+  </div>
+
+  <!-- 覆盖层 -->
+  <div class="overlay" id="overlay" aria-hidden="true">
+    <div class="sheet">
+      <div class="sheet-head">
+        <div class="sheet-title">MST计算</div>
+        <div class="sheet-actions">
+          <select id="algoSelect" class="btn"><option value="prim">Prim</option><option value="kruskal">Kruskal</option></select>
+          <button id="mstRunBtn" class="btn primary">计算</button>
+          <span class="chip"><span class="dot"></span><span id="sumChip">共 0 条</span></span>
+          <button id="ovCloseBtn" class="btn">返回原页面</button>
+        </div>
+      </div>
+
+      <div class="sheet-body">
+        <!-- 左：缩略图 + 图例 -->
+        <div>
+          <div class="mini-wrap big"><canvas id="ovMini"></canvas></div>
+          <div id="miniLegend" class="mini-legend"></div>
+        </div>
+
+        <!-- 右：只保留 MST 结果（带下载按钮） -->
+        <div class="card">
+          <div class="card-head">MST 结果</div>
+          <div class="card-body">
+            <div id="mstTotal" class="muted">总管线长度：—</div>
+            <div id="mstList" class="list"></div>
+            <div class="card-footer">
+              <button id="downloadBtn" class="btn small">下载 result.txt</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* =============== 地图初始化 =============== */
+const map = new BMap.Map("map");
+const center = new BMap.Point(119.5332, 39.9126);
+map.centerAndZoom(center, 17);
+map.enableScrollWheelZoom(true);
+map.enableDoubleClickZoom(true);
+map.addControl(new BMap.NavigationControl());
+map.addControl(new BMap.ScaleControl());
+
+function makeBlueMarker(point){
+  return new BMap.Marker(point,{
+    icon:new BMap.Symbol(BMap_Symbol_SHAPE_CIRCLE,{ scale:2.2, fillColor:"#6aa1ff", fillOpacity:1 })
+  });
+}
+async function loadAndRenderMaster(){
+  const res = await fetch("/get_buildings");
+  if(!res.ok){ console.error("get_buildings failed"); return; }
+  const list = await res.json();
+  let i=0;
+  (function addNext(){
+    if(i>=list.length) return;
+    const b=list[i++], pt=new BMap.Point(b.lng,b.lat);
+    const mk=makeBlueMarker(pt); mk.setTitle(b.name); map.addOverlay(mk);
+
+    // 蓝点点击：切换常驻标签
+    mk.addEventListener("click", ()=>{
+      if (mk._label) { map.removeOverlay(mk._label); mk._label = null; }
+      else {
+        const label = new BMap.Label(b.name,{position:pt,offset:new BMap.Size(16,-18)});
+        label.setStyle({
+          color:"#fff",background:"#6aa1ff",border:"none",borderRadius:"6px",
+          padding:"4px 8px",fontSize:"12px",boxShadow:"0 6px 18px rgba(0,0,0,.25)"
+        });
+        map.addOverlay(label);
+        mk._label = label;
+      }
+    });
+
+    setTimeout(addNext,30);
+  })();
+}
+function waitTilesOnce(timeoutMs=1000){
+  return new Promise(resolve=>{
+    let done=false;
+    const once=()=>{ if(done) return; done=true; map.removeEventListener("tilesloaded",once); resolve(); };
+    map.addEventListener("tilesloaded", once);
+    setTimeout(()=>{ if(done) return; map.removeEventListener("tilesloaded",once); resolve(); }, timeoutMs);
+  });
+}
+async function boot(){
+  await waitTilesOnce(1000);
+  await fetch("/picked/reset",{method:"POST"});
+  await loadAndRenderMaster();
+  await loadPicked();
+}
+boot();
+
+/* =============== 交互：点击拾取 =============== */
+let isDragging=false, allowClick=true;
+map.addEventListener('dragstart', ()=>{isDragging=true;});
+map.addEventListener('dragend',   ()=>{isDragging=false;});
+map.addEventListener('zoomstart', ()=>{allowClick=false;});
+map.addEventListener('zoomend',   ()=>{allowClick=true;});
+
+const redDots   = new Map();
+const pickedKeys= new Set();
+let posting=false;
+
+async function handlePick(lngClick, latClick){
+  if(posting) return; posting=true;
+  try{
+    if(isDragging || !allowClick) return;
+    const res  = await fetch(`/local_geocode?lat=${latClick}&lng=${lngClick}`);
+    const data = await res.json();
+    const name = data.name || "未知建筑";
+    if(name === "未知建筑") return;
+
+    const hitLat = (data.lat ?? latClick);
+    const hitLng = (data.lng ?? lngClick);
+
+    const key = `${name}|${hitLat}|${hitLng}`;
+    if(pickedKeys.has(key)) return;
+
+    const pt  = new BMap.Point(hitLng, hitLat);
+    const red = new BMap.Marker(pt);
+    map.addOverlay(red);
+
+    // 红点常驻名称标签
+    const redLabel = new BMap.Label(name, { offset:new BMap.Size(18,-16) });
+    redLabel.setStyle({
+      color:"#0e1320",fontSize:"12px",border:"1px solid #111827",
+      backgroundColor:"rgba(255,255,255,.92)",padding:"3px 6px",
+      borderRadius:"6px",boxShadow:"0 8px 20px rgba(0,0,0,.28)"
+    });
+    red.setLabel(redLabel);
+
+    const w = await fetch("/picked",{
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({name,lat:hitLat,lng:hitLng})
+    });
+    if(w.ok){
+      const j = await w.json();
+      pickedKeys.add(key);
+      if(j && j.id != null) redDots.set(j.id, red);
+    }
+    await loadPicked();
+  }finally{ posting=false; }
+}
+map.addEventListener("click", e=>{
+  if(isDragging || !allowClick) return;
+  handlePick(e.point.lng, e.point.lat);
+});
+
+/* =============== 下方面板列表 =============== */
+const $list  = document.getElementById("list");
+const $count = document.getElementById("count");
+
+async function loadPicked(){
+  const res = await fetch("/picked");
+  if(!res.ok) return;
+  const arr = await res.json();
+  renderPicked(arr);
+}
+function renderPicked(arr){
+  $list.innerHTML = "";
+  $count.textContent = `(${arr.length})`;
+  if(!arr.length){
+    const empty=document.createElement("div");
+    empty.className="muted"; empty.style.padding="12px";
+    empty.textContent="暂无条目，点击地图添加。";
+    $list.appendChild(empty); return;
+  }
+  for(const it of arr){
+    const row=document.createElement("div");
+    row.className="row";
+    row.innerHTML=`
+      <div class="name" title="${it.name}">${it.name}</div>
+      <div>${(+it.lat).toFixed(6)}</div>
+      <div>${(+it.lng).toFixed(6)}</div>
+      <div class="op"><button class="btn danger" data-id="${it.id}">删除</button></div>`;
+    $list.appendChild(row);
+  }
+}
+document.getElementById("table").addEventListener("click", async (e)=>{
+  const btn=e.target.closest("button[data-id]"); if(!btn) return;
+  const id=+btn.getAttribute("data-id");
+  btn.disabled=true;
+  const res=await fetch(`/picked/${id}`,{method:"DELETE"});
+  btn.disabled=false;
+  if(!res.ok){ alert("删除失败"); return; }
+  const mk=redDots.get(id);
+  if(mk){ map.removeOverlay(mk); redDots.delete(id); }
+  loadPicked();
+});
+
+/* =============== 覆盖层开关 =============== */
+const overlay=document.getElementById('overlay');
+const sumChip=document.getElementById('sumChip');
+function showOverlay(){ overlay.classList.add('show'); overlay.setAttribute('aria-hidden','false'); }
+function hideOverlay(){ overlay.classList.remove('show'); overlay.setAttribute('aria-hidden','true'); }
+document.getElementById("ovCloseBtn").addEventListener("click", hideOverlay);
+document.addEventListener('keydown', ev=>{ if(ev.key==='Escape' && overlay.classList.contains('show')) hideOverlay(); });
+
+document.getElementById("confirmBtn").addEventListener("click", async ()=>{
+  showOverlay();
+  await updateOverlayCount();
+  await loadPickedForOverlay();   // 左侧画布
+});
+async function updateOverlayCount(){
+  try{
+    const res = await fetch("/picked");
+    const arr = res.ok ? await res.json() : [];
+    if (sumChip) sumChip.textContent = `共 ${arr.length} 条`;
+  }catch{ if (sumChip) sumChip.textContent = `共 0 条`; }
+}
+
+/* =============== 覆盖层左侧：小地图 + MST 线 =============== */
+const ovMini=document.getElementById('ovMini');
+const ovCtx = ovMini.getContext('2d');
+const legendEl=document.getElementById('miniLegend');
+
+let ovPicked=[];          // [{id,name,lat,lng}]
+let ovEdgesByName=[];     // [{u_name,v_name,dist_km}]
+let ovTotalKm=0;
+let lastResultTxt="";
+
+function indexToLetters(i){ const A='A'.charCodeAt(0); let s=''; i=+i; do{ s=String.fromCharCode(A+(i%26))+s; i=Math.floor(i/26)-1; }while(i>=0); return s; }
+function resizeMini(){ const r=ovMini.getBoundingClientRect(), dpr=window.devicePixelRatio||1; ovMini.width=Math.round(r.width*dpr); ovMini.height=Math.round(r.height*dpr); ovCtx.setTransform(dpr,0,0,dpr,0,0); }
+
+/* ▶ 新增：夹紧工具，防文字越界 */
+function clamp(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
+
+/* ▶ 替换：更稳健的投影（自动留白，避免贴边） */
+function mercProjector(points, opts = {}) {
+  if (!points.length) return () => [10, 10];
+
+  const padPx     = opts.padPx ?? 28;      // 画布像素内边距
+  const marginPct = opts.marginPct ?? 0.08; // 逻辑范围扩张比例
+  const R = 6378137, xs=[], ys=[];
+  for (const p of points) {
+    xs.push(p.lng * Math.PI / 180 * R);
+    ys.push(Math.log(Math.tan(Math.PI / 4 + p.lat * Math.PI / 360)) * R);
+  }
+  let minX=Math.min(...xs), maxX=Math.max(...xs);
+  let minY=Math.min(...ys), maxY=Math.max(...ys);
+
+  const spanX=(maxX-minX)||1, spanY=(maxY-minY)||1;
+  minX -= spanX * marginPct; maxX += spanX * marginPct;
+  minY -= spanY * marginPct; maxY += spanY * marginPct;
+
+  const W = ovMini.clientWidth  - padPx*2;
+  const H = ovMini.clientHeight - padPx*2;
+  const k = Math.min(W/(maxX-minX), H/(maxY-minY));
+
+  const cx = padPx + (W - (maxX-minX)*k)/2 + (ovMini.clientWidth  * (opts.shiftXPct || 0.06));
+  const cy = padPx + (H - (maxY-minY)*k)/2 + (ovMini.clientHeight * (opts.shiftYPct || 0));
+
+  return (lat,lng)=>{
+    const x = lng * Math.PI / 180 * R;
+    const y = Math.log(Math.tan(Math.PI/4 + lat*Math.PI/360)) * R;
+    return [cx + (x - minX) * k, cy + (maxY - y) * k];
+  };
+}
+
+function jitterSameCoords(arr){
+  const m=new Map(), out=[];
+  for(const p of arr){
+    const key=`${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
+    const idx=(m.get(key)||0); m.set(key,idx+1);
+    const r=idx===0?0:0.00002*Math.sqrt(idx), ang=idx*2.399;
+    out.push({...p, lat:p.lat+r*Math.sin(ang), lng:p.lng+r*Math.cos(ang), _stackIndex:idx});
+  }
+  return out;
+}
+function renderLegend(list){
+  legendEl.innerHTML='';
+  list.forEach((p,i)=>{
+    const row=document.createElement('div');
+    row.className='item';
+    row.innerHTML=`<span class="badge">${indexToLetters(i)}</span><span>${p.name}</span><span style="margin-left:auto;opacity:.7;">lat ${p.lat.toFixed(6)} · lng ${p.lng.toFixed(6)}</span>`;
+    legendEl.appendChild(row);
+  });
+}
+
+const mstBtn=document.getElementById('mstRunBtn');
+function renderMstList(edges,totalKm){
+  const mstListEl=document.getElementById('mstList');
+  const mstTotalEl=document.getElementById('mstTotal');
+  mstListEl.innerHTML='';
+  if(!edges?.length){ mstListEl.innerHTML='<div class="muted">暂无结果</div>'; }
+  else{
+    for(const e of edges){
+      const row=document.createElement('div');
+      row.className='row mst';
+      row.style.display='grid';
+      row.style.gridTemplateColumns='1fr';
+      row.style.borderBottom='1px solid var(--line)';
+      row.style.padding='8px 4px';
+      row.innerHTML=`<div style="font-weight:700">${e.u_name} — ${e.v_name}</div><div class="muted" style="margin-top:4px;">距离 ${Number(e.dist_km).toFixed(2)} km</div>`;
+      mstListEl.appendChild(row);
+    }
+  }
+  mstTotalEl.textContent=`总管线长度：${Number(totalKm||0).toFixed(2)} km`;
+}
+function drawTextWithOutline(ctx, text, x, y){
+  ctx.font = '700 12px system-ui,Segoe UI,Arial';
+  ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.strokeText(text, x, y);
+  ctx.fillStyle = '#ffffff'; ctx.fillText(text, x, y);
+}
+
+async function computeMST(){
+  const algo = (algoSelect?.value || 'prim').toLowerCase();
+  const res  = await fetch(`/mst/${algo}`, { method: 'POST' }); // 动态端点
+  const j    = await res.json();
+  if (!res.ok){ alert(j.error || '计算失败'); return; }
+
+  ovEdgesByName = j.edges || [];
+  ovTotalKm     = j.total_km || 0;
+
+  lastResultTxt = `========= 最优管线方案（${algo.toUpperCase()}算法） =========\n`;
+  ovEdgesByName.forEach(e=>{
+    lastResultTxt += `${e.u_name} --- ${e.v_name}， 距离 = ${Number(e.dist_km).toFixed(2)}\n`;
+  });
+  lastResultTxt += "------------------------------------------\n";
+  lastResultTxt += `总管线长度：${Number(ovTotalKm).toFixed(2)} km\n`;
+
+  drawMini();
+  renderMstList(ovEdgesByName, ovTotalKm);
+}
+
+
+mstBtn.addEventListener('click', computeMST);
+
+const DOT_R=6;
+function drawMini(){
+  resizeMini();
+  const ctx=ovCtx;
+  ctx.clearRect(0,0,ovMini.clientWidth,ovMini.clientHeight);
+  if(!ovPicked.length) return;
+
+  const pts=jitterSameCoords(ovPicked);
+  const sorted=pts.slice().sort((a,b)=> a.lng-b.lng || a.lat-b.lat);
+  renderLegend(sorted);
+
+  const toXY=mercProjector(sorted,{padPx:28, marginPct:0.08, shiftXPct:0.06});
+  const name2idx=new Map(); sorted.forEach((p,i)=>name2idx.set(String(p.name),i));
+
+  if(ovEdgesByName.length){
+    ctx.strokeStyle='rgba(255,255,255,.65)';
+    ctx.lineWidth=2;
+    ctx.lineJoin='round';
+    ctx.lineCap='round';
+    ctx.beginPath();
+    for(const e of ovEdgesByName){
+      const iu=name2idx.get(String(e.u_name)), iv=name2idx.get(String(e.v_name));
+      if(iu==null||iv==null) continue;
+      const a=sorted[iu], b=sorted[iv];
+      const [x1,y1]=toXY(a.lat,a.lng), [x2,y2]=toXY(b.lat,b.lng);
+      ctx.moveTo(x1,y1); ctx.lineTo(x2,y2);
+    }
+    ctx.stroke();
+
+    // 在线段中点标注距离（做边界夹紧）
+    for(const e of ovEdgesByName){
+      const iu=name2idx.get(String(e.u_name)), iv=name2idx.get(String(e.v_name));
+      if(iu==null||iv==null) continue;
+      const a=sorted[iu], b=sorted[iv];
+      const [x1,y1]=toXY(a.lat,a.lng), [x2,y2]=toXY(b.lat,b.lng);
+      let mx=(x1+x2)/2, my=(y1+y2)/2;
+      mx=clamp(mx, 12, ovMini.clientWidth-12);
+      my=clamp(my, 16, ovMini.clientHeight-12);
+      drawTextWithOutline(ctx, `${Number(e.dist_km).toFixed(2)} km`, mx+6, my-6);
+    }
+  }
+
+  // 只画字母，不画建筑名（并做边界夹紧）
+  sorted.forEach((p,i)=>{
+    const [x,y]=toXY(p.lat,p.lng);
+    ctx.save(); ctx.fillStyle='#ff5560'; ctx.shadowColor='rgba(0,0,0,.35)'; ctx.shadowBlur=6;
+    ctx.beginPath(); ctx.arc(x,y,DOT_R,0,Math.PI*2); ctx.fill(); ctx.restore();
+    const tag=indexToLetters(i);
+    let tx=x+DOT_R+5, ty=y-6;
+    tx=clamp(tx, 8, ovMini.clientWidth-8);
+    ty=clamp(ty,12, ovMini.clientHeight-8);
+    drawTextWithOutline(ctx, tag, tx, ty);
+  });
+}
+
+async function loadPickedForOverlay(){
+  try{
+    const r=await fetch('/picked');
+    if(!r.ok){ ovPicked=[]; drawMini(); return; }
+    ovPicked=(await r.json()).map(x=>({id:x.id,name:String(x.name),lat:+x.lat,lng:+x.lng}));
+    drawMini();
+  }catch(e){ console.error(e); ovPicked=[]; drawMini(); }
+}
+window.addEventListener('resize', drawMini);
+
+/* =============== 下载按钮（后端优先，前端兜底） =============== */
+document.getElementById('downloadBtn').addEventListener('click', async ()=>{
+  try{
+    const ping = await fetch('/download/result', {method:'HEAD'});
+    if(ping.ok){ window.open('/download/result','_blank'); return; }
+  }catch{}
+  const blob=new Blob([lastResultTxt||'暂无结果'],{type:'text/plain;charset=utf-8'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='result.txt';
+  document.body.appendChild(a); a.click(); URL.revokeObjectURL(a.href); a.remove();
+});
+
+/* =============== 工具栏按钮 =============== */
+document.getElementById("reloadBtn").addEventListener("click", async ()=>{
+  await fetch("/reload"); map.clearOverlays(); redDots.clear(); pickedKeys.clear();
+  await loadAndRenderMaster(); await loadPicked();
+});
+document.getElementById("resetBtn").addEventListener("click", async ()=>{
+  await fetch("/picked/reset",{method:"POST"});
+  for(const [,mk] of redDots) map.removeOverlay(mk);
+  redDots.clear(); pickedKeys.clear();
+  await loadPicked();
+});
+</script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
